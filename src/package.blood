@@ -1,0 +1,10 @@
+Package {
+    name: "vectorize"
+    version: "0.1.0"
+    entry: "vectorize.main"
+    caps: [.Fs, .Stdio, .Env, .Scheduler]
+    deps: [
+        Dep { name: "image" }
+        Dep { name: "kmeans", caps: [.Scheduler] }
+    ]
+}

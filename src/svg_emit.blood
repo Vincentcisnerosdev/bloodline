@@ -1,0 +1,52 @@
+namespace vectorize
+
+fn hex_byte(v: u8) -> str {
+    let digits = "0123456789abcdef"
+    let hi = (v / 16).to_u64()
+    let lo = (v % 16).to_u64()
+    "${digits[hi..hi + 1]}${digits[lo..lo + 1]}"
+}
+
+fn rgb_hex(c: Rgb) -> str {
+    "#${hex_byte(c.r)}${hex_byte(c.g)}${hex_byte(c.b)}"
+}
+
+fn round1(v: f64) -> str {
+    let scaled = if v >= 0.0 { (v * 10.0 + 0.5).to_i64() } else { (v * 10.0 - 0.5).to_i64() }
+    let whole = scaled / 10
+    let frac = if scaled >= 0 { scaled % 10 } else { (-scaled) % 10 }
+    if frac == 0 {
+        "${whole}"
+    } else {
+        "${whole}.${frac}"
+    }
+}
+
+pub fn vectorize_to_svg(grid: LabelGrid, preset: Preset) -> str {
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${grid.width} ${grid.height}\" width=\"${grid.width}\" height=\"${grid.height}\">\n"
+
+    let c: u64 = 0
+    while c < grid.palette.len() {
+        let loops = trace_color_loops(grid, c.to_i32())
+        if loops.len() > 0 {
+            let d = ""
+            for raw_loop in loops {
+                let fitted = fit_loop(raw_loop.clone(), preset.simplify_eps, preset.smoothness, preset.corner_deg)
+                if fitted.segs.len() > 0 {
+                    d = "${d}M${round1(fitted.start.x)} ${round1(fitted.start.y)}"
+                    for s in fitted.segs {
+                        d = "${d} C${round1(s.cx1)} ${round1(s.cy1)} ${round1(s.cx2)} ${round1(s.cy2)} ${round1(s.x)} ${round1(s.y)}"
+                    }
+                    d = "${d} Z "
+                }
+            }
+            if d.len() > 0 {
+                let fill = rgb_hex(grid.palette[c])
+                out = "${out}  <path fill=\"${fill}\" fill-rule=\"evenodd\" d=\"${d}\" />\n"
+            }
+        }
+        c = c + 1
+    }
+
+    "${out}</svg>\n"
+}

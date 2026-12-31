@@ -1,0 +1,101 @@
+namespace vectorize
+
+fn make_solid_rect_image(w: u64, h: u64) -> image.Image {
+    let pixels: Vec<u8> = Vec.new()
+    let y: u64 = 0
+    while y < h {
+        let x: u64 = 0
+        while x < w {
+            let inside = x >= 2 && x < w - 2 && y >= 2 && y < h - 2
+            if inside {
+                pixels.push(255)
+                pixels.push(80)
+                pixels.push(40)
+                pixels.push(255)
+            } else {
+                pixels.push(20)
+                pixels.push(30)
+                pixels.push(50)
+                pixels.push(255)
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    image.Image { w: w.to_u32(), h: h.to_u32(), pixels }
+}
+
+test "quantize and vectorize produces valid svg paths" {
+    provide { std.tasks.PoolTasks } {
+        let img = make_solid_rect_image(12, 12)
+        let grid = quantize(img, 2)?
+        assert grid.palette.len() == 2
+        grid = despeckle(move grid, 2)
+        let preset = preset_for("logo")
+        let svg = vectorize_to_svg(grid, preset)
+        assert svg.contains("<svg")
+        assert svg.contains("<path fill=\"")
+        assert svg.contains("fill-rule=\"evenodd\"")
+        assert svg.contains("</svg>")
+    }
+}
+
+test "despeckle removes single-pixel noise" {
+    let labels: Vec<i32> = Vec.new()
+    let i: u64 = 0
+    while i < 25 {
+        labels.push(0)
+        i = i + 1
+    }
+    // Single isolated noise pixel at center (2, 2)
+    labels[12] = 1
+    let palette: Vec<Rgb> = Vec.new()
+    palette.push(Rgb { r: 0, g: 0, b: 0 })
+    palette.push(Rgb { r: 255, g: 255, b: 255 })
+    let grid = LabelGrid { width: 5, height: 5, palette, labels }
+    let cleaned = despeckle(move grid, 2)
+    assert cleaned.labels[12] == 0
+}
+
+test "checkerboard saddle vertex traces two separate loops" {
+    let labels: Vec<i32> = Vec.new()
+    // 2x2 checkerboard: (0,0)=0, (1,0)=1, (0,1)=1, (1,1)=0
+    labels.push(0)
+    labels.push(1)
+    labels.push(1)
+    labels.push(0)
+    let palette: Vec<Rgb> = Vec.new()
+    palette.push(Rgb { r: 255, g: 255, b: 255 })
+    palette.push(Rgb { r: 0, g: 0, b: 0 })
+    let grid = LabelGrid { width: 2, height: 2, palette, labels }
+    let loops = trace_color_loops(grid, 0)
+    assert loops.len() == 2
+}
+
+test "remove_outer_background keeps interior white dot" {
+    // 5x5: outer border white (0), inner ring dark (1), center dot white (0)
+    let labels: Vec<i32> = Vec.new()
+    let y: u64 = 0
+    while y < 5 {
+        let x: u64 = 0
+        while x < 5 {
+            if x == 0 || x == 4 || y == 0 || y == 4 {
+                labels.push(0)
+            } else if x == 2 && y == 2 {
+                labels.push(0)
+            } else {
+                labels.push(1)
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    let palette: Vec<Rgb> = Vec.new()
+    palette.push(Rgb { r: 255, g: 255, b: 255 })
+    palette.push(Rgb { r: 20, g: 40, b: 80 })
+    let grid = LabelGrid { width: 5, height: 5, palette, labels }
+    let out = remove_outer_background(move grid)
+    assert out.labels[0] == -1
+    assert out.labels[24] == -1
+    assert out.labels[12] == 0
+}
